@@ -1,0 +1,106 @@
+# docmcp configuration. Secrets never go in this file: *_env keys name the
+# environment variables that hold them.
+
+# SQLite index location. On OpenShift, an emptyDir is enough: each pod syncs
+# its own copy at start-up.
+data_dir: /var/lib/docmcp
+
+listen:
+  host: 0.0.0.0
+  port: 8080
+
+# Bearer token required on /mcp (the LiteLLM MCP gateway sends it).
+# /healthz and /readyz stay open for the probes.
+auth_token_env: DOCMCP_TOKEN
+
+# Browser origins accepted besides same-origin requests. Agents and LiteLLM
+# send no Origin header and are always accepted.
+# allowed_origins: ["https://chat.example.lu"]
+
+# Proxy for sources that set proxy: true (the default), e.g. GitHub.
+proxy:
+  http: http://proxy.example.lu:3128
+  https: http://proxy.example.lu:3128
+
+# Internal CA bundle used to verify TLS on every outgoing call.
+# ca_bundle: /etc/pki/ca-trust/source/anchors/bank-ca.pem
+
+search:
+  default_limit: 10
+  max_limit: 50
+  curated_boost: 1.2      # curated documents rank before converted ones
+
+# Semantic search (optional): Qwen3-Embedding through LiteLLM. Documents are
+# embedded at sync time; queries fall back to lexical search if the call fails.
+embeddings:
+  enabled: false
+  base_url: https://litellm.example.lu/v1
+  api_key_env: DOCMCP_LITELLM_KEY     # the key of docmcp's own use case
+  model: qwen3-embedding
+  rerank_enabled: false
+  rerank_model: qwen3-reranker
+
+# The whitelist: only these corpora are served.
+sources:
+  # A repository created from the documentation skeleton (MANIFEST.md, doc/).
+  - name: platform-doc
+    type: azure-devops
+    base_url: https://tfs.example.lu/tfs/DefaultCollection   # collection or organization URL
+    project: AI-Platform
+    repo: platform_doc
+    ref: main
+    proxy: false
+    schedule: "*/15 * * * *"
+    auth:
+      type: basic
+      password_env: ADO_PAT        # personal access token, read scope on code
+
+  # Existing repositories that do not follow the skeleton: index every
+  # markdown file. Missing frontmatter falls back to the title and first paragraph.
+  - name: python-community-guide
+    type: azure-devops
+    base_url: https://tfs.example.lu/tfs/DefaultCollection
+    project: Python-Community                # to confirm
+    repo: Python-Community_guide
+    paths: ["/"]
+    exclude: []
+    proxy: false
+    schedule: "0 * * * *"
+    auth: {type: basic, password_env: ADO_PAT}
+
+  - name: python-community-libs-bl-logs
+    type: azure-devops
+    base_url: https://tfs.example.lu/tfs/DefaultCollection
+    project: Python-Community                # to confirm
+    repo: Python-Community_libs_bl_logs
+    paths: ["/"]
+    exclude: []
+    proxy: false
+    schedule: "0 * * * *"
+    auth: {type: basic, password_env: ADO_PAT}
+
+  # GitHub through the proxy.
+  # - name: some-public-doc
+  #   type: github
+  #   slug: org/repo
+  #   ref: main
+  #   paths: ["docs/"]
+  #   exclude: []
+  #   auth: {type: bearer, token_env: GITHUB_TOKEN}   # optional for public repos
+
+  # Confluence Data Center: a root page and its descendants, converted to
+  # markdown and marked trust: converted.
+  # - name: pei-wiki
+  #   type: confluence
+  #   base_url: https://confluence.example.lu
+  #   space: PEI
+  #   page_id: "123456"
+  #   depth: -1
+  #   proxy: false
+  #   schedule: "0 */4 * * *"
+  #   auth: {type: bearer, token_env: CONFLUENCE_PAT}
+
+  # A local folder (tests, or stdio mode on a workstation).
+  # - name: local-doc
+  #   type: local
+  #   path: ~/src/platform_doc

@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docmcp"
+version = "0.1.0"
+description = "MCP server that serves documentation corpora (*_doc repositories, Confluence) to AI agents: list, search, read."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp==4.2.10",
+    "httpx>=0.28,<1",
+    "pyyaml>=6,<7",
+    "pydantic>=2.7,<3",
+    "croniter>=2,<7",
+    "markdownify>=0.13,<2",
+    "beautifulsoup4>=4.12,<5",
+    "uvicorn>=0.30,<1",
+]
+
+[project.optional-dependencies]
+semantic = ["numpy>=1.26,<3"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "numpy>=1.26,<3", "ruff>=0.8", "mypy>=1.13", "types-PyYAML", "types-croniter"]
+
+[project.scripts]
+docmcp = "docmcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "B", "I"]
+ignore = ["E501"]
+
+[tool.mypy]
+files = ["src"]
+ignore_missing_imports = true

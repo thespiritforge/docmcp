@@ -1,0 +1,8 @@
+__pycache__/
+*.egg-info/
+.venv/
+data/
+*.db
+*.db-wal
+*.db-shm
+docmcp.yaml

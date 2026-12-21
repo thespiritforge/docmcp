@@ -1,0 +1,8 @@
+# Local configuration used by compose.yaml: serves the example corpus from a mounted folder.
+data_dir: /var/lib/docmcp
+auth_token_env: DOCMCP_TOKEN
+sources:
+  - name: example-doc
+    type: local
+    path: /corpus/example_doc
+    schedule: "* * * * *"     # pick up edits of the mounted folder every minute

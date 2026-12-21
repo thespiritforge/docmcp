@@ -1,0 +1,25 @@
+# Local run with Podman (podman compose up --build) or Docker Compose.
+# Serves the example corpus on http://localhost:8080/mcp with the token below.
+services:
+  docmcp:
+    build:
+      context: .
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-registry.access.redhat.com/ubi9/python-312:latest}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: docmcp:local
+    environment:
+      DOCMCP_TOKEN: ${DOCMCP_TOKEN:-local-dev-token}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./examples/docmcp.local.yaml:/etc/docmcp/docmcp.yaml:ro,Z
+      - ./examples/example_doc:/corpus/example_doc:ro,Z
+    tmpfs:
+      - /var/lib/docmcp:mode=1777
+    read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/readyz').status == 200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

@@ -1,0 +1,84 @@
+# OpenShift deployment. Replicas are independent: each pod syncs its own SQLite
+# index into an emptyDir at start-up and shares nothing with the others. The
+# server keeps no MCP session, so any replica answers any call.
+# See docs/operations.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: docmcp-config
+data:
+  docmcp.yaml: |
+    data_dir: /var/lib/docmcp
+    listen: {host: 0.0.0.0, port: 8080}
+    auth_token_env: DOCMCP_TOKEN
+    sources:
+      - name: platform-doc
+        type: azure-devops
+        base_url: https://tfs.example.lu/tfs/DefaultCollection
+        project: AI-Platform
+        repo: platform_doc
+        proxy: false
+        schedule: "*/15 * * * *"
+        auth: {type: basic, password_env: ADO_PAT}
+---
+# Create the secret out of band, never in Git:
+#   oc create secret generic docmcp-secrets --from-literal=DOCMCP_TOKEN=... --from-literal=ADO_PAT=...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docmcp
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: docmcp}
+  template:
+    metadata:
+      labels: {app: docmcp}
+    spec:
+      containers:
+        - name: docmcp
+          image: artifactory.example.lu/pei/docmcp:0.1.0
+          args: ["serve"]
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - secretRef: {name: docmcp-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /etc/docmcp, readOnly: true}
+            - {name: data, mountPath: /var/lib/docmcp}
+          # Ready once the initial sync of every source was attempted and a corpus is indexed.
+          startupProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+      volumes:
+        - name: config
+          configMap: {name: docmcp-config}
+        - name: data
+          emptyDir: {sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: docmcp
+spec:
+  selector: {app: docmcp}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
